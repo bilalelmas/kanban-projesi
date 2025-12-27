@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 id="project-title">Proje Detayları</h2>
+        <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-secondary">Geri Dön</a>
+    </div>
+    
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Yeni Görev Ekle</h5>
+            <form id="add-task-form">
+                <div class="input-group">
+                    <input type="text" class="form-control" id="task-title" placeholder="Görev başlığı..." required>
+                    <button type="submit" class="btn btn-primary">Ekle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card bg-light shadow-sm">
+                <div class="card-header fw-bold">Yapılacak</div>
+                <div class="card-body kanban-column" id="yapilacak-column" data-status="Yapılacak"></div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-light shadow-sm">
+                <div class="card-header fw-bold">Yapılıyor</div>
+                <div class="card-body kanban-column" id="yapiliyor-column" data-status="Yapılıyor"></div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-light shadow-sm">
+                <div class="card-header fw-bold">Tamamlandı</div>
+                <div class="card-body kanban-column" id="tamamlandi-column" data-status="Tamamlandı"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const token = localStorage.getItem('token');
+    const pathParts = window.location.pathname.split('/');
+    const projectId = pathParts[pathParts.length - 1];
+    const columns = document.querySelectorAll('.kanban-column');
+    const addTaskForm = document.getElementById('add-task-form');
+    const taskTitleInput = document.getElementById('task-title');
+    const confirmDeleteModal = new bootstrap.Modal(document.getElementById('confirmDeleteModal'));
+    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+    let itemToDelete = { type: null, id: null };
+
+    if (!token) {
+        window.location.href = "{{ url_for('main.login') }}";
+        return;
+    }
+
+    const updateTaskStatus = async (taskId, newStatus) => {
+        try {
+            await fetch(`/api/tasks/${taskId}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ durum: newStatus })
+            });
+        } catch (error) {
+            console.error('Hata:', error);
+            location.reload();
+        }
+    };
+
+    const fetchTasks = async () => {
+        try {
+            const response = await fetch(`/api/projects/${projectId}/tasks`, {
+                method: 'GET',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await response.json();
+            columns.forEach(col => col.innerHTML = '');
+
+            if (data.tasks && data.tasks.length > 0) {
+                data.tasks.forEach(task => {
+                    const taskCard = document.createElement('div');
+                    taskCard.className = 'card mb-2 shadow-sm p-2';
+                    taskCard.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span>${task.gorev_basligi}</span>
+                            <button class="btn btn-sm btn-outline-danger delete-task-btn" data-task-id="${task.id}">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    `;
+                    taskCard.setAttribute('data-task-id', task.id);
+
+                    if (task.durum === 'Yapılacak') {
+                        document.getElementById('yapilacak-column').appendChild(taskCard);
+                    } else if (task.durum === 'Yapılıyor') {
+                        document.getElementById('yapiliyor-column').appendChild(taskCard);
+                    } else {
+                        document.getElementById('tamamlandi-column').appendChild(taskCard);
+                    }
+                });
+            }
+        } catch (error) {
+            console.error('Hata:', error);
+        }
+    };
+
+    addTaskForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const gorev_basligi = taskTitleInput.value.trim();
+        if (!gorev_basligi) return;
+
+        try {
+            await fetch(`/api/projects/${projectId}/tasks`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ gorev_basligi })
+            });
+            taskTitleInput.value = '';
+            fetchTasks();
+        } catch (error) {
+            console.error('Hata:', error);
+        }
+    });
+
+    columns.forEach(column => {
+        new Sortable(column, {
+            group: 'kanban',
+            animation: 150,
+            onEnd: function (evt) {
+                const taskId = evt.item.getAttribute('data-task-id');
+                const newStatus = evt.to.getAttribute('data-status');
+                updateTaskStatus(taskId, newStatus);
+            },
+        });
+    });
+
+    document.addEventListener('click', (e) => {
+        const deleteBtn = e.target.closest('.delete-task-btn');
+        if (deleteBtn) {
+            itemToDelete.type = 'task';
+            itemToDelete.id = deleteBtn.dataset.taskId;
+            confirmDeleteModal.show();
+        }
+    });
+
+    confirmDeleteBtn.addEventListener('click', async () => {
+        if (itemToDelete.type === 'task') {
+            try {
+                const response = await fetch(`/api/tasks/${itemToDelete.id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) throw new Error('Görev silinemedi.');
+                fetchTasks();
+            } catch (error) {
+                alert('Hata: ' + error.message);
+            }
+        }
+        confirmDeleteModal.hide();
+    });
+
+    fetchTasks();
+});
+</script>
+{% endblock %}

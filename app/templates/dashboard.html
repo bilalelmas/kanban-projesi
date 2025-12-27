@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>Kontrol Paneli</h2>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newProjectModal">
+            Yeni Proje Oluştur
+        </button>
+    </div>
+
+    <!-- Projelerin Listeleneceği Alan -->
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="project-list">
+        <!-- Proje kartları buraya eklenecek -->
+    </div>
+</div>
+
+<!-- Yeni Proje Modalı -->
+<div class="modal fade" id="newProjectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Yeni Proje</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="add-project-form">
+                    <div class="mb-3">
+                        <label for="project-name" class="form-label">Proje Adı</label>
+                        <input type="text" class="form-control" id="project-name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="project-desc" class="form-label">Açıklama</label>
+                        <textarea class="form-control" id="project-desc" rows="3"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Oluştur</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Bu token kontrolü sadece sayfanın ilk yüklenmesindeki yetkiyi doğrular
+    const initialToken = localStorage.getItem('token');
+    if (!initialToken) {
+        window.location.href = "{{ url_for('main.login') }}";
+        return;
+    }
+
+    const projectListDiv = document.getElementById('project-list');
+    const addProjectForm = document.getElementById('add-project-form');
+    const newProjectModal = new bootstrap.Modal(document.getElementById('newProjectModal'));
+    
+    const confirmDeleteModal = new bootstrap.Modal(document.getElementById('confirmDeleteModal'));
+    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+    let itemToDelete = { type: null, id: null };
+
+
+    // DÜZELTME 1: Fonksiyon token'ı parametre olarak alıyor
+    const fetchProjects = async (authToken) => {
+        showSpinner();
+        try {
+            const response = await fetch('/api/projects', {
+                method: 'GET',
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            
+            if (response.status === 401) {
+                window.location.href = "{{ url_for('main.login') }}";
+                return;
+            }
+            const data = await response.json();
+            projectListDiv.innerHTML = ''; 
+
+            if (data.projects && data.projects.length > 0) {
+                data.projects.forEach(project => {
+                    const projectCard = `
+                        <div class="col">
+                            <div class="card shadow-sm h-100">
+                                <div class="card-body d-flex flex-column">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <h5 class="card-title">${project.proje_adi}</h5>
+                                        <button class="btn btn-sm btn-outline-danger delete-project-btn" data-project-id="${project.id}">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                    <p class="card-text flex-grow-1">${project.aciklama || 'Açıklama yok.'}</p>
+                                    <a href="/project/${project.id}" class="btn btn-outline-secondary btn-sm mt-auto">Görevleri Görüntüle</a>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    projectListDiv.insertAdjacentHTML('beforeend', projectCard);
+                });
+            } else {
+                projectListDiv.innerHTML = '<p class="text-muted">Henüz hiç projeniz yok. Yeni bir tane oluşturun!</p>';
+            }
+        } catch (error) {
+            showAlert('Projeler yüklenirken bir hata oluştu.');
+        } finally {
+            hideSpinner();
+        }
+    };
+
+    addProjectForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        showSpinner();
+        
+        const projectName = document.getElementById('project-name').value;
+        const projectDesc = document.getElementById('project-desc').value;
+        const token = localStorage.getItem('token');
+
+        try {
+            const response = await fetch('/api/projects', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ proje_adi: projectName, aciklama: projectDesc }),
+            });
+            
+            if (!response.ok) throw new Error('Proje oluşturulamadı.');
+
+            addProjectForm.reset();
+            newProjectModal.hide();
+            fetchProjects(token); // DÜZELTME 2: Token'ı parametre olarak geçir
+        } catch (error) {
+            showAlert('Proje oluşturulurken bir hata oluştu.');
+        } finally {
+            hideSpinner();
+        }
+    });
+    
+    projectListDiv.addEventListener('click', (e) => {
+        const deleteBtn = e.target.closest('.delete-project-btn');
+        if (deleteBtn) {
+            itemToDelete.type = 'project';
+            itemToDelete.id = deleteBtn.dataset.projectId;
+            confirmDeleteModal.show();
+        }
+    });
+
+    confirmDeleteBtn.addEventListener('click', async () => {
+        if (itemToDelete.type === 'project') {
+            // DÜZELTME: Token, butona tıklandığı anda yeniden okunuyor.
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showAlert('Oturum süreniz dolmuş olabilir. Lütfen tekrar giriş yapın.');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/projects/${itemToDelete.id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) throw new Error('Proje silinemedi.');
+                fetchProjects(token); // DÜZELTME 3: Token'ı parametre olarak geçir
+            } catch (error) {
+                showAlert('Hata: ' + error.message);
+            }
+        }
+        confirmDeleteModal.hide();
+    });
+
+    fetchProjects(initialToken); // DÜZELTME 4: İlk çağrıda token'ı parametre olarak ver
+});
+</script>
+{% endblock %}
+
