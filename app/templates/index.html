@@ -1,0 +1,13 @@
+<!-- Bu sayfanın base.html şablonunu kullanacağını belirtir -->
+{% extends "base.html" %}
+
+<!-- base.html içindeki 'content' bloğunun içeriğini doldurur -->
+{% block content %}
+<div class="p-5 mb-4 bg-white rounded-3 shadow-sm">
+    <div class="container-fluid py-5">
+        <h1 class="display-5 fw-bold">Proje Yönetim Panosuna Hoş Geldiniz</h1>
+        <p class="col-md-8 fs-4">Bu platform, projelerinizi ve görevlerinizi kolayca yönetmeniz için tasarlanmıştır.</p>
+        <a href="/login" class="btn btn-primary btn-lg" type="button">Giriş Yap</a>
+    </div>
+</div>
+{% endblock %}
