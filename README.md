@@ -122,6 +122,6 @@ kanban_projesi/
 - Korunan endpointler için `Authorization: Bearer <token>` başlığını eklemeyi unutmayın.
 
 ## 📝 Lisans
-Bu proje eğitim amaçlı hazırlanmıştır. Lisans bilgisi eklenmemiştir.
+Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır. Eğitim amaçlı hazırlanmıştır.
 
 
